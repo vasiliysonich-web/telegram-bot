@@ -10,6 +10,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 TOKEN = "8269378886:AAG6JbZ-siX1csG8wIUsS4aXl7ywHX001u4"
+ADMIN_ID = 8112745476  # Твой ID
 API_URL = f"https://api.telegram.org/bot{TOKEN}"
 
 # URL для пинга каждые 7 минут
@@ -41,7 +42,7 @@ def timeit(func):
     return wrapper
 
 
-# === СОСТОЯНИЯ ===
+# === СОБЫТИЯ ===
 user_states = {}  # user_id: {"step": "service", "data": {...}}
 
 # === ТЕКСТЫ ===
@@ -297,6 +298,24 @@ def handle_message(message):
     chat_id = message["chat"]["id"]
     user_id = message["from"]["id"]
     text = message.get("text", "")
+
+    # === ПЕРЕСЫЛКА СООБЩЕНИЙ АДМИНУ ===
+    try:
+        admin_text = f"""
+📩 Новое сообщение
+
+👤 ID: {user_id}
+📛 Username: @{message.get('from', {}).get('username', 'нет')}
+💬 Текст: {text}
+"""
+        requests.post(
+            f"{API_URL}/sendMessage",
+            json={"chat_id": ADMIN_ID, "text": admin_text},
+            timeout=5,
+        )
+    except Exception as e:
+        logger.error(f"❌ Ошибка пересылки админу: {e}")
+    # ======================================
 
     # Команда /start
     if text == "/start":
