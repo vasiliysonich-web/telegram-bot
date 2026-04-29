@@ -44,6 +44,7 @@ def timeit(func):
 
 # === СОБЫТИЯ ===
 user_states = {}  # user_id: {"step": "service", "data": {...}}
+user_conversations = {}  # user_id: [{"role": "user"/"bot", "text": "..."}]
 
 # === ТЕКСТЫ ===
 GREETING = """
@@ -294,23 +295,45 @@ def handle_callback(callback_data, chat_id, user_id, message_id):
 
 
 def handle_message(message):
-    global user_states
+    global user_states, user_conversations
     chat_id = message["chat"]["id"]
     user_id = message["from"]["id"]
     text = message.get("text", "")
+    username = message.get("from", {}).get("username", "без username")
+
+    # === СОХРАНЯЕМ ПЕРЕПИСКУ ===
+    if user_id not in user_conversations:
+        user_conversations[user_id] = []
+    user_conversations[user_id].append({"role": "user", "text": text})
+
+    # === ОТВЕТ ПОЛЬЗОВАТЕЛЮ ===
+    send_message(chat_id, f"Вы написали: {text}\nЯ отвечу в ближайшее время.")
+    user_conversations[user_id].append(
+        {"role": "bot", "text": f"Вы написали: {text}\nЯ отвечу в ближайшее время."}
+    )
 
     # === ПЕРЕСЫЛКА СООБЩЕНИЙ АДМИНУ ===
     try:
+        # Формируем историю переписки
+        history_text = "📝 <b>История переписки:</b>\n\n"
+        for msg in user_conversations[user_id]:
+            role_emoji = "👤" if msg["role"] == "user" else "🤖"
+            history_text += f"{role_emoji} {msg['text']}\n\n"
+
         admin_text = f"""
 📩 Новое сообщение
 
 👤 ID: {user_id}
-📛 Username: @{message.get('from', {}).get('username', 'нет')}
+📛 Username: @{username}
 💬 Текст: {text}
+
+{history_text}
+---
+🆔 <a href="tg://user?id={user_id}">Ответить пользователю</a>
 """
         requests.post(
             f"{API_URL}/sendMessage",
-            json={"chat_id": ADMIN_ID, "text": admin_text},
+            json={"chat_id": ADMIN_ID, "text": admin_text, "parse_mode": "HTML"},
             timeout=5,
         )
     except Exception as e:
